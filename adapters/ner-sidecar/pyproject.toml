@@ -14,7 +14,7 @@ dependencies = [
 [project.optional-dependencies]
 # Only for the spacy runtime (spacy-es-core-news-lg); the model itself is
 # the catalog's pinned wheel in the veil model cache, not a dependency.
-spacy = ["spacy==3.8.18"]
+spacy = ["spacy==3.8.21"]
 
 [tool.uv]
 package = false
