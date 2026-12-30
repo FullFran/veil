@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestSweep_RemovesExpiredSession_KeepsUnexpiredOne(t *testing.T) {
 	if !reflect.DeepEqual(got.Forgotten, []string{"old"}) || len(got.Skipped) != 0 {
 		t.Fatalf("Sweep = %+v, want forgotten [old], nothing skipped", got)
 	}
-	if left := sessionFiles(t, dir, "old"); !reflect.DeepEqual(left, []string{".ctr"}) {
+	if left := sessionFiles(t, dir, "old"); !reflect.DeepEqual(left, onlyCounters()) {
 		t.Fatalf("expired session left %v behind, want only its counters", left)
 	}
 	if len(sessionFiles(t, dir, "recent")) == 0 {
@@ -313,8 +314,14 @@ func TestRemovedSession_KeepsOnlyCounters(t *testing.T) {
 	}
 
 	left := sessionFiles(t, dir, "s")
-	if !reflect.DeepEqual(left, []string{".ctr"}) {
+	if !reflect.DeepEqual(left, onlyCounters()) {
 		t.Fatalf("files left = %v, want only s.ctr", left)
+	}
+	if lockStays() {
+		// The lock file that stays holds nothing.
+		if info, err := os.Stat(pseudonymstore.SessionPath(dir, "s") + ".lock"); err != nil || info.Size() != 0 {
+			t.Fatalf("lock file left = (%v, %v), want an empty file", info, err)
+		}
 	}
 	raw, err := os.ReadFile(pseudonymstore.SessionPath(dir, "s") + ".ctr")
 	if err != nil {
@@ -403,6 +410,9 @@ func TestRemoval_IsDurable(t *testing.T) {
 // be locked (its lock path is a symlink) is reported failed, and the
 // sweep still removes the others.
 func TestSweep_OnePoisonedSession_DoesNotBlockTheRest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
 	dir := t.TempDir()
 	kr := newFakeKeyring()
 	mint(t, clockAt(t, dir, kr, t0), "a1", "DNI", "12345678Z")
