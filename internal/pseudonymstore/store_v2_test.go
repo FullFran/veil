@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
-	"syscall"
 	"testing"
 
 	"filippo.io/age"
@@ -48,11 +48,11 @@ func keyFD(t *testing.T, content string) string {
 	if err := w.Close(); err != nil {
 		t.Fatalf("close pipe: %v", err)
 	}
-	fd, err := syscall.Dup(int(r.Fd()))
+	fd, err := dupFD(r.Fd())
 	if err != nil {
-		t.Fatalf("Dup failed: %v", err)
+		t.Fatalf("dupFD failed: %v", err)
 	}
-	return strconv.Itoa(fd)
+	return strconv.FormatUint(uint64(fd), 10)
 }
 
 func newIdentity(t *testing.T) *age.X25519Identity {
@@ -279,7 +279,11 @@ func TestFileStore_Forget_RemovesStoreAndLock(t *testing.T) {
 	if err := store.Forget("session-1"); err != nil {
 		t.Fatalf("Forget returned unexpected error: %v", err)
 	}
-	for _, name := range []string{"session-1.age", "session-1.json", "session-1.json.lock"} {
+	gone := []string{"session-1.age", "session-1.json"}
+	if !lockStays() {
+		gone = append(gone, "session-1.json.lock")
+	}
+	for _, name := range gone {
 		if exists(t, filepath.Join(dir, name)) {
 			t.Errorf("%s still exists after Forget", name)
 		}
@@ -350,6 +354,19 @@ func TestFileStore_ConcurrentWriters_AreSerialized(t *testing.T) {
 	if err != nil || len(got) != writers {
 		t.Fatalf("Reveal = (%d markers, %v), want %d markers", len(got), err, writers)
 	}
+}
+
+// lockStays reports whether a released session lock leaves its empty
+// file behind: Windows cannot unlink a file that is open (lock_windows.go).
+func lockStays() bool { return runtime.GOOS == "windows" }
+
+// onlyCounters is what a removed session leaves on disk, by suffix: its
+// counters, and the empty lock file where lockStays.
+func onlyCounters() []string {
+	if lockStays() {
+		return []string{".ctr", ".lock"}
+	}
+	return []string{".ctr"}
 }
 
 func exists(t *testing.T, path string) bool {

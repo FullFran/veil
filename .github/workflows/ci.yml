@@ -1,6 +1,7 @@
 # Pull request checks: formatting, vet, Go tests under the race detector
-# (including the domain import rule in internal/domain/imports_test.go), static
-# analysis (golangci-lint with gosec), known vulnerabilities (govulncheck and
+# (including the domain import rule in internal/domain/imports_test.go), the
+# store's tests on Windows, static analysis (golangci-lint with gosec), known
+# vulnerabilities (govulncheck and
 # osv-scanner), the NER sidecar's Python tests, the OpenCode plugin test, and an architecture gate that compares archsieve snapshots of the base
 # and the head. CodeQL runs in codeql.yml.
 name: ci
@@ -54,6 +55,28 @@ jobs:
           total="$(go tool cover -func="$RUNNER_TEMP/coverage.out" | awk '/^total:/ { sub(/%/, "", $NF); print $NF }')"
           echo "Statement coverage: ${total}% (minimum ${MIN_COVERAGE}%)" | tee -a "$GITHUB_STEP_SUMMARY"
           awk -v t="$total" -v m="$MIN_COVERAGE" 'BEGIN { exit !(t >= m) }'
+
+  # The store's file operations differ by OS (locks, directory sync, key
+  # descriptors), and cross-compiling for Windows does not run them: this
+  # job runs the store's tests on a real Windows.
+  go-windows:
+    name: go on windows (vet, test the store)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: go vet
+        run: go vet ./internal/pseudonymstore/...
+
+      - name: go test
+        run: go test -count=1 ./internal/pseudonymstore/...
 
   lint:
     name: static analysis (golangci-lint, gosec)

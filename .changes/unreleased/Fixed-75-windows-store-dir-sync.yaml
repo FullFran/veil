@@ -1,0 +1,4 @@
+kind: Fixed
+body: |-
+  On Windows the pseudonym store could not save any session: every hide failed closed with `VEIL_STORE_IO`. The store syncs its directory after each rename or removal, and it opened the directory read-only, which Windows refuses to flush (`ERROR_ACCESS_DENIED`). It now opens the directory with write access there, so the sync is real and its durability guarantee is kept. The store's tests compile and run on Windows, and CI runs them on `windows-latest` (#75).
+time: 2026-12-30T09:00:00Z
